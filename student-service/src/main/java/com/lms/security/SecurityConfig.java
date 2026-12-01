@@ -28,6 +28,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/enrollments/internal/courses/{courseId}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/enrollments/internal/check").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/enrollments/internal/student/{studentId}/courses").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/students/internal/names").permitAll()
                         .requestMatchers(
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",

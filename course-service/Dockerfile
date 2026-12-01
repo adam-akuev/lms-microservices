@@ -11,7 +11,8 @@ RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     mvn -B -pl course-service -am clean package -DskipTests -Daether.connector.http.retryHandler.count=5
 
 # Этап запуска
-FROM eclipse-temurin:17-jre-alpine
+# JDK, а не JRE: course-service компилирует Java-решения учеников (JavaCodeRunner)
+FROM eclipse-temurin:17-jdk-alpine
 WORKDIR /app
 
 COPY --from=build /app/course-service/target/*.jar app.jar
