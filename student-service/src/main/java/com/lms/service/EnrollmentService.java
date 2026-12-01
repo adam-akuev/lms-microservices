@@ -2,6 +2,8 @@ package com.lms.service;
 
 import com.lms.client.CourseClient;
 import com.lms.client.UserClient;
+import com.lms.common.exception.BaseException;
+import com.lms.common.exception.ResourceNotFoundException;
 import com.lms.common.exception.StudentAlreadyEnrolledException;
 import com.lms.dto.enrollment.EnrollmentResponse;
 import com.lms.dto.event.EnrollmentCreatedEvent;
@@ -9,11 +11,14 @@ import com.lms.dto.internal.CourseInternalResponse;
 import com.lms.dto.internal.UserInternalResponse;
 import com.lms.model.Enrollment;
 import com.lms.repository.EnrollmentRepository;
+import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -35,7 +40,7 @@ public class EnrollmentService {
     @Value("${app.rabbit.notification-exchange}")
     private String notificationExchange;
 
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public EnrollmentResponse enroll(Long studentId, Long courseId) {
         studentService.validateStudentExists(studentId);
 
@@ -43,17 +48,50 @@ public class EnrollmentService {
             throw new StudentAlreadyEnrolledException("Студент уже записан на этот курс");
         }
 
-        Enrollment enrollment = Enrollment.builder()
+        CourseInternalResponse course;
+        UserInternalResponse user;
+        try {
+            course = courseClient.getCourseById(courseId);
+            user = userClient.getUserById(studentId);
+        } catch (FeignException.NotFound e) {
+            throw new ResourceNotFoundException("Курс или пользователь не найден");
+        } catch (Exception e) {
+            log.error("Запись не выполнена, сервис недоступен: studentId={}, courseId={}", studentId, courseId, e);
+            throw new BaseException("Сервис временно недоступен, повторите позже", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+
+        Enrollment saved = enrollmentRepository.save(Enrollment.builder()
                 .studentId(studentId)
                 .courseId(courseId)
                 .enrolledAt(LocalDateTime.now())
-                .build();
+                .build());
 
-        Enrollment savedEnrollment = enrollmentRepository.save(enrollment);
+        try {
+            publishEnrollmentCreatedEvent(studentId, user, courseId, course);
+        } catch (Exception e) {
+            log.error("Событие не отправлено, компенсация: удаляем запись id={}", saved.getId(), e);
+            try {
+                enrollmentRepository.deleteById(saved.getId());
+            } catch (Exception compensationError) {
+                log.error("КОМПЕНСАЦИЯ НЕ ВЫПОЛНЕНА, запись id={} требует ручной проверки", saved.getId(), compensationError);
+            }
+            throw new BaseException("Не удалось завершить запись, повторите позже", HttpStatus.SERVICE_UNAVAILABLE);
+        }
 
-        publishEnrollmentCreatedEvent(studentId, courseId);
+        return EnrollmentResponse.fromEntity(saved);
+    }
 
-        return EnrollmentResponse.fromEntity(savedEnrollment);
+    private void publishEnrollmentCreatedEvent(Long studentId, UserInternalResponse user,
+                                               Long courseId, CourseInternalResponse course) {
+        EnrollmentCreatedEvent event = new EnrollmentCreatedEvent(
+                UUID.randomUUID().toString(),
+                studentId,
+                user.email(),
+                user.fullName(),
+                courseId,
+                course.title()
+        );
+        rabbitTemplate.convertAndSend(notificationExchange, "enrollment.created", event);
     }
 
     private void publishEnrollmentCreatedEvent(Long studentId, Long courseId) {

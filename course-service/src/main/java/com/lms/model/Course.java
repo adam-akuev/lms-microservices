@@ -34,8 +34,11 @@ public class Course {
     private Category category;
 
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<Lesson> lessons = new ArrayList<>();
 
+    @Builder.Default
     private double averageRating = 0.0;
+    @Builder.Default
     private int reviewCount = 0;
 }

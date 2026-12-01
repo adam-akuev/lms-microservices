@@ -5,8 +5,10 @@ services:
       dockerfile: discovery-server/Dockerfile
     image: discovery-server:latest
     container_name: discovery-server
-    ports:
-      - "8761:8761"
+    restart: unless-stopped
+    environment:
+      # Компактная JVM: стек из 8 Spring-сервисов должен влезать в ~4 ГБ Docker VM (иначе swap и OOM-kill)
+      - JAVA_TOOL_OPTIONS=-Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k -XX:+UseSerialGC
     networks:
       - lms-network
     healthcheck:
@@ -22,10 +24,11 @@ services:
       dockerfile: api-gateway/Dockerfile
     image: api-gateway:latest
     container_name: api-gateway
-    ports:
-      - "8080:8080"
+    restart: unless-stopped
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      # Компактная JVM: стек из 8 Spring-сервисов должен влезать в ~4 ГБ Docker VM (иначе swap и OOM-kill)
+      - JAVA_TOOL_OPTIONS=-Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k -XX:+UseSerialGC
       - JWT_SECRET=${JWT_SECRET}
       - ZIPKIN_URL=http://zipkin:9411/api/v2/spans
     depends_on:
@@ -37,8 +40,6 @@ services:
   zipkin:
     image: openzipkin/zipkin:latest
     container_name: lms-zipkin
-    ports:
-      - "9411:9411"
     networks:
       - lms-network
 
@@ -48,16 +49,19 @@ services:
       dockerfile: auth-service/Dockerfile
     image: auth-service:latest
     container_name: auth-service
-    ports:
-      - "8082:8082"
+    restart: unless-stopped
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      # Компактная JVM: стек из 8 Spring-сервисов должен влезать в ~4 ГБ Docker VM (иначе swap и OOM-kill)
+      - JAVA_TOOL_OPTIONS=-Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k -XX:+UseSerialGC
       - JWT_SECRET=${JWT_SECRET}
       - ZIPKIN_URL=http://zipkin:9411/api/v2/spans
       - SPRING_RABBITMQ_HOST=lms-rabbitmq
       - SPRING_RABBITMQ_PORT=5672
     depends_on:
       discovery-server:
+        condition: service_healthy
+      lms-db:
         condition: service_healthy
     networks:
       - lms-network
@@ -68,16 +72,19 @@ services:
       dockerfile: course-service/Dockerfile
     image: course-service:latest
     container_name: course-service
-    ports:
-      - "8081:8081"
+    restart: unless-stopped
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      # Компактная JVM: стек из 8 Spring-сервисов должен влезать в ~4 ГБ Docker VM (иначе swap и OOM-kill)
+      - JAVA_TOOL_OPTIONS=-Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k -XX:+UseSerialGC
       - JWT_SECRET=${JWT_SECRET}
       - ZIPKIN_URL=http://zipkin:9411/api/v2/spans
       - SPRING_RABBITMQ_HOST=lms-rabbitmq
       - SPRING_RABBITMQ_PORT=5672
     depends_on:
       discovery-server:
+        condition: service_healthy
+      lms-db:
         condition: service_healthy
     networks:
       - lms-network
@@ -88,16 +95,19 @@ services:
       dockerfile: student-service/Dockerfile
     image: student-service:latest
     container_name: student-service
-    ports:
-      - "8083:8083"
+    restart: unless-stopped
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      # Компактная JVM: стек из 8 Spring-сервисов должен влезать в ~4 ГБ Docker VM (иначе swap и OOM-kill)
+      - JAVA_TOOL_OPTIONS=-Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k -XX:+UseSerialGC
       - JWT_SECRET=${JWT_SECRET}
       - ZIPKIN_URL=http://zipkin:9411/api/v2/spans
       - SPRING_RABBITMQ_HOST=lms-rabbitmq
       - SPRING_RABBITMQ_PORT=5672
     depends_on:
       discovery-server:
+        condition: service_healthy
+      lms-db:
         condition: service_healthy
     networks:
       - lms-network
@@ -108,16 +118,19 @@ services:
       dockerfile: teacher-service/Dockerfile
     image: teacher-service:latest
     container_name: teacher-service
-    ports:
-      - "8084:8084"
+    restart: unless-stopped
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      # Компактная JVM: стек из 8 Spring-сервисов должен влезать в ~4 ГБ Docker VM (иначе swap и OOM-kill)
+      - JAVA_TOOL_OPTIONS=-Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k -XX:+UseSerialGC
       - JWT_SECRET=${JWT_SECRET}
       - ZIPKIN_URL=http://zipkin:9411/api/v2/spans
       - SPRING_RABBITMQ_HOST=lms-rabbitmq
       - SPRING_RABBITMQ_PORT=5672
     depends_on:
       discovery-server:
+        condition: service_healthy
+      lms-db:
         condition: service_healthy
     networks:
       - lms-network
@@ -128,16 +141,19 @@ services:
       dockerfile: certificate-service/Dockerfile
     image: certificate-service:latest
     container_name: certificate-service
-    ports:
-      - "8086:8086"
+    restart: unless-stopped
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      # Компактная JVM: стек из 8 Spring-сервисов должен влезать в ~4 ГБ Docker VM (иначе swap и OOM-kill)
+      - JAVA_TOOL_OPTIONS=-Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k -XX:+UseSerialGC
       - JWT_SECRET=${JWT_SECRET}
       - ZIPKIN_URL=http://zipkin:9411/api/v2/spans
       - SPRING_RABBITMQ_HOST=lms-rabbitmq
       - SPRING_RABBITMQ_PORT=5672
     depends_on:
       discovery-server:
+        condition: service_healthy
+      lms-db:
         condition: service_healthy
     networks:
       - lms-network
@@ -148,10 +164,11 @@ services:
       dockerfile: notification-service/Dockerfile
     image: notification-service:latest
     container_name: notification-service
-    ports:
-      - "8087:8087"
+    restart: unless-stopped
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://discovery-server:8761/eureka/
+      # Компактная JVM: стек из 8 Spring-сервисов должен влезать в ~4 ГБ Docker VM (иначе swap и OOM-kill)
+      - JAVA_TOOL_OPTIONS=-Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k -XX:+UseSerialGC
       - ZIPKIN_URL=http://zipkin:9411/api/v2/spans
       - SPRING_RABBITMQ_HOST=lms-rabbitmq
       - SPRING_RABBITMQ_PORT=5672
@@ -166,14 +183,14 @@ services:
     depends_on:
       discovery-server:
         condition: service_healthy
+      lms-db:
+        condition: service_healthy
     networks:
       - lms-network
 
   lms-db:
     image: postgres:17-alpine
     container_name: lms-postgres
-    ports:
-      - "5432:5432"
     environment:
       - POSTGRES_USER=admin
       - POSTGRES_PASSWORD=password
@@ -181,21 +198,41 @@ services:
     volumes:
       - lms_db_data:/var/lib/postgresql/data
       - ./init-db:/docker-entrypoint-initdb.d
+    # Сервисы ждут condition: service_healthy — без healthcheck compose отказывается их запускать
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d lms_main"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     networks:
       - lms-network
 
   rabbitmq:
     image: rabbitmq:3.7.4-management-alpine
     container_name: lms-rabbitmq
-    ports:
-      - "5672:5672"
-      - "15672:15672"
     networks:
       - lms-network
+
+  proxy:
+    build:
+      # Новый фронт (React + Vite). Все пути API уже начинаются с /api — nginx проксирует их на gateway
+      context: ../lms-web
+    image: lms-proxy:latest
+    container_name: lms-proxy
+    ports:
+      - "80:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - lms-network
+      - public
 
 volumes:
   lms_db_data:
 
 networks:
   lms-network:
+    driver: bridge
+  public:
     driver: bridge

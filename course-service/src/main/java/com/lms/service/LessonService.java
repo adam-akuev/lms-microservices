@@ -26,6 +26,7 @@ public class LessonService {
     private final LessonRepository lessonRepository;
     private final EnrollmentClient enrollmentClient;
     private final LessonMapper lessonMapper;
+    private final CourseAccessService courseAccessService;
 
     public List<LessonResponse> getAllLessonsForStudentByCourseId(Long studentId, Long courseId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -57,11 +58,15 @@ public class LessonService {
         Lesson lesson = lessonRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Урок с ID " + id + " не найден"));
 
+        // Без этой проверки содержимое уроков можно было читать по одному, не записываясь на курс
+        courseAccessService.assertCanRead(lesson.getCourse().getId());
+
         return lessonMapper.toResponse(lesson);
     }
 
     @Transactional
     public LessonResponse create(LessonRequest request) {
+        courseAccessService.requireManageable(request.courseId());
         Lesson lesson = lessonMapper.toEntity(request);
         Lesson savedLesson = lessonRepository.save(lesson);
         return lessonMapper.toResponse(savedLesson);
@@ -71,6 +76,13 @@ public class LessonService {
     public LessonResponse update(Long id, LessonRequest request) {
         Lesson lesson = lessonRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Урок с ID " + id + " не найден"));
+
+        Long currentCourseId = lesson.getCourse().getId();
+        courseAccessService.requireManageable(currentCourseId);
+        if (!currentCourseId.equals(request.courseId())) {
+            // Перенести урок можно только в свой курс
+            courseAccessService.requireManageable(request.courseId());
+        }
 
         lessonMapper.updateEntityFromDto(request, lesson);
 
@@ -83,6 +95,7 @@ public class LessonService {
         Lesson lesson = lessonRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Урок с ID " + id + " не найден"));
 
+        courseAccessService.requireManageable(lesson.getCourse().getId());
         lessonRepository.delete(lesson);
     }
 }

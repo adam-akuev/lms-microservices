@@ -1,5 +1,6 @@
 package com.lms.service;
 
+import com.lms.common.exception.BaseException;
 import com.lms.common.exception.ResourceNotFoundException;
 import com.lms.dto.progress.LessonProgressResponse;
 import com.lms.mapper.LessonProgressMapper;
@@ -9,6 +10,7 @@ import com.lms.model.LessonProgress;
 import com.lms.repository.LessonProgressRepository;
 import com.lms.repository.LessonRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -30,11 +32,25 @@ class LessonProgressServiceTest {
     @Mock private LessonProgressRepository lessonProgressRepository;
     @Mock private LessonRepository lessonRepository;
     @Mock private LessonProgressMapper courseProgressMapper;
+    @Mock private CourseAccessService courseAccessService;
 
     @InjectMocks
     private LessonProgressService lessonProgressService;
 
     // --- Тесты для метода completeLesson ---
+
+    @Test
+    void completeLesson_Forbidden_WhenStudentNotEnrolled() {
+        Course course = new Course();
+        course.setId(20L);
+        Lesson lesson = Lesson.builder().id(15L).course(course).build();
+        when(lessonRepository.findById(15L)).thenReturn(Optional.of(lesson));
+        doThrow(new BaseException("Сначала запишитесь!", HttpStatus.FORBIDDEN))
+                .when(courseAccessService).assertEnrolled(1L, 20L);
+
+        assertThrows(BaseException.class, () -> lessonProgressService.completeLesson(1L, 15L));
+        verify(lessonProgressRepository, never()).save(any());
+    }
 
     @Test
     void completeLesson_Success_WhenProgressDoesNotExistYet() {

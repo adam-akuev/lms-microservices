@@ -1,5 +1,7 @@
 package com.lms.service;
 
+import com.lms.common.exception.BaseException;
+import com.lms.common.exception.ResourceNotFoundException;
 import com.lms.config.RabbitMQConfig;
 import com.lms.dto.event.QuizPassedEvent;
 import com.lms.dto.quiz.*;
@@ -12,6 +14,7 @@ import com.lms.repository.UserQuizAttemptRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,11 +32,12 @@ public class QuizService {
     private final QuizRepository quizRepository;
     private final UserQuizAttemptRepository attemptRepository;
     private final LessonProgressService progressService;
+    private final CourseAccessService courseAccessService;
     private final RabbitTemplate rabbitTemplate;
 
     private Quiz loadQuizWithDetails(Long courseId) {
         Quiz quiz = quizRepository.findByCourseIdWithQuestions(courseId)
-                .orElseThrow(() -> new RuntimeException("Тест для данного курса не найден"));
+                .orElseThrow(() -> new ResourceNotFoundException("Тест для данного курса не найден"));
 
         if (!quiz.getQuestions().isEmpty()) {
             quizRepository.fetchOptionsForQuizzes(List.of(quiz));
@@ -43,9 +47,7 @@ public class QuizService {
     }
 
     public StudentQuizDto getFinalQuiz(Long courseId, Long userId) {
-        if (!progressService.isAllLessonsCompleted(userId, courseId)) {
-            throw new IllegalStateException("Сначала пройдите все уроки курса!");
-        }
+        assertCanTakeQuiz(courseId, userId);
 
         Quiz quiz = loadQuizWithDetails(courseId);
 
@@ -64,6 +66,8 @@ public class QuizService {
 
     @Transactional
     public QuizResultDto submitQuiz(Long courseId, Long userId, SubmitQuizRequest request) {
+        // Раньше проверка была только на GET: сдать тест (и получить сертификат) можно было без записи и уроков
+        assertCanTakeQuiz(courseId, userId);
         Quiz quiz = loadQuizWithDetails(courseId);
 
         Map<Long, Long> correctAnswers = quiz.getQuestions().stream()
@@ -107,6 +111,13 @@ public class QuizService {
         return new QuizResultDto(quiz.getId(), score, isPassed, message);
     }
 
+    private void assertCanTakeQuiz(Long courseId, Long userId) {
+        courseAccessService.assertEnrolled(userId, courseId);
+        if (!progressService.isAllLessonsCompleted(userId, courseId)) {
+            throw new BaseException("Сначала пройдите все уроки курса!", HttpStatus.CONFLICT);
+        }
+    }
+
     private void publishQuizPassedEvent(Long userId, Long courseId, int score) {
         try {
             QuizPassedEvent event = new QuizPassedEvent(userId, courseId, score, LocalDateTime.now());
@@ -121,8 +132,9 @@ public class QuizService {
 
     @Transactional
     public QuizResponse createQuiz(Long courseId, CreateQuizRequest request) {
+        courseAccessService.requireManageable(courseId);
         if (quizRepository.findByCourseId(courseId).isPresent()) {
-            throw new IllegalStateException("Тест для данного курса уже существует");
+            throw new BaseException("Тест для данного курса уже существует", HttpStatus.CONFLICT);
         }
 
         Quiz quiz = buildQuizEntity(courseId, request);
@@ -132,6 +144,7 @@ public class QuizService {
 
     @Transactional
     public QuizResponse updateQuiz(Long courseId, CreateQuizRequest request) {
+        courseAccessService.requireManageable(courseId);
         Quiz quiz = loadQuizWithDetails(courseId);
 
         validateQuestions(request);
@@ -165,14 +178,14 @@ public class QuizService {
     @Transactional
     public void deleteQuiz(Long courseId) {
         Quiz quiz = quizRepository.findByCourseId(courseId)
-                .orElseThrow(() -> new RuntimeException("Тест для данного курса не найден"));
+                .orElseThrow(() -> new ResourceNotFoundException("Тест для данного курса не найден"));
 
         quizRepository.delete(quiz);
     }
 
     public List<QuizAttemptResponse> getMyAttempts(Long courseId, Long userId) {
         Quiz quiz = quizRepository.findByCourseIdWithQuestions(courseId)
-                .orElseThrow(() -> new RuntimeException("Тест для данного курса не найден"));
+                .orElseThrow(() -> new ResourceNotFoundException("Тест для данного курса не найден"));
 
         return attemptRepository.findByUserIdAndQuizIdOrderByCreatedAtDesc(userId, quiz.getId()).stream()
                 .map(a -> new QuizAttemptResponse(a.getId(), a.getQuizId(), a.getScore(), a.getIsPassed(), a.getCreatedAt()))
@@ -214,14 +227,17 @@ public class QuizService {
             boolean hasCorrectOption = qReq.options().stream()
                     .anyMatch(CreateQuizRequest.OptionRequest::isCorrect);
             if (!hasCorrectOption) {
-                throw new IllegalArgumentException(
-                        "Вопрос \"%s\" должен иметь хотя бы один правильный вариант ответа".formatted(qReq.text())
+                throw new BaseException(
+                        "Вопрос \"%s\" должен иметь хотя бы один правильный вариант ответа".formatted(qReq.text()),
+                        HttpStatus.BAD_REQUEST
                 );
             }
         });
     }
 
     public QuizAdminDto getQuizForManagement(Long courseId) {
+        // Здесь видны правильные ответы — только для владельца курса
+        courseAccessService.requireManageable(courseId);
         Quiz quiz = loadQuizWithDetails(courseId);
 
         var questionsDto = quiz.getQuestions().stream()

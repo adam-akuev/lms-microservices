@@ -40,6 +40,7 @@ class CourseServiceTest {
     @Mock private EnrollmentClient enrollmentClient;
     @Mock private LessonProgressService lessonProgressService;
     @Mock private CourseMapper courseMapper;
+    @Mock private CourseAccessService courseAccessService;
 
     @InjectMocks
     private CourseService courseService;
@@ -202,6 +203,40 @@ class CourseServiceTest {
         assertNotNull(exception);
         assertEquals("Администратор должен указать ID преподавателя при создании курса!", exception.getMessage());
         verifyNoInteractions(courseMapper, courseRepository, teacherClient);
+    }
+
+    @Test
+    void update_ByTeacher_IgnoresTeacherIdFromRequest() {
+        mockAuthentication("ROLE_TEACHER", 2L);
+        Course course = Course.builder().id(1L).teacherId(2L).title("Старое").build();
+        when(courseAccessService.requireManageable(1L)).thenReturn(course);
+        when(courseRepository.save(course)).thenReturn(course);
+
+        // Преподаватель пытается переписать курс на другого преподавателя
+        CourseRequest request = new CourseRequest("Новое", "desc", BigDecimal.TEN, 99L, null);
+        courseService.update(1L, request);
+
+        assertEquals(2L, course.getTeacherId());
+        verify(teacherClient, never()).existsById(anyLong());
+    }
+
+    @Test
+    void update_ByTeacher_WithoutTeacherId_DoesNotFail() {
+        mockAuthentication("ROLE_TEACHER", 2L);
+        Course course = Course.builder().id(1L).teacherId(2L).build();
+        when(courseAccessService.requireManageable(1L)).thenReturn(course);
+        when(courseRepository.save(course)).thenReturn(course);
+
+        assertDoesNotThrow(() -> courseService.update(1L, new CourseRequest("T", "d", BigDecimal.ONE, null, null)));
+    }
+
+    @Test
+    void update_Forbidden_ForAnotherTeachersCourse() {
+        when(courseAccessService.requireManageable(1L))
+                .thenThrow(new BaseException("Вы можете изменять только свои курсы", org.springframework.http.HttpStatus.FORBIDDEN));
+
+        assertThrows(BaseException.class, () -> courseService.update(1L, new CourseRequest("T", "d", BigDecimal.ONE, null, null)));
+        verify(courseRepository, never()).save(any());
     }
 
     @Test

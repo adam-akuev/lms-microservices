@@ -4,8 +4,11 @@ WORKDIR /app
 # Копируем всё, чтобы Maven видел структуру всех модулей
 COPY . .
 
-# Собираем только discovery-server
-RUN mvn -pl notification-service -am clean package -DskipTests
+# Собираем только нужный модуль и его зависимости
+# Кеш ~/.m2 общий для всех сервисов и переживает пересборки: зависимости качаются один раз.
+# sharing=locked — сборки по очереди используют один репозиторий, без гонок и с меньшей нагрузкой на сеть и память.
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
+    mvn -B -pl notification-service -am clean package -DskipTests -Daether.connector.http.retryHandler.count=5
 
 # Этап запуска
 FROM eclipse-temurin:17-jre-alpine
