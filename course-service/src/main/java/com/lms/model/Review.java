@@ -27,5 +27,7 @@ public class Review {
     @Column(columnDefinition = "TEXT")
     private String text;
 
+    // @Builder без @Builder.Default игнорирует инициализатор — MapStruct создаёт Review через builder
+    @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
 }

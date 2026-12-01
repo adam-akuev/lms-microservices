@@ -1,5 +1,6 @@
 package com.lms.service;
 
+import com.lms.common.exception.BaseException;
 import com.lms.common.exception.ResourceNotFoundException;
 import com.lms.dto.review.ReviewRequestDto;
 import com.lms.dto.review.ReviewResponseDto;
@@ -12,6 +13,7 @@ import com.lms.repository.ReviewStats;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +33,7 @@ public class ReviewService {
     @Transactional
     public ReviewResponseDto addReview(Long studentId, Long courseId, ReviewRequestDto reviewDto) {
         if (reviewRepository.findByStudentIdAndCourseId(studentId, courseId).isPresent()) {
-            throw new IllegalArgumentException("Вы уже оставили отзыв к этому курсу");
+            throw new BaseException("Вы уже оставили отзыв к этому курсу", HttpStatus.CONFLICT);
         }
 
         Review review = reviewMapper.toEntity(reviewDto, studentId, courseId);

@@ -1,5 +1,6 @@
 package com.lms.common.exception;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -18,6 +19,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BaseException.class)
     public ResponseEntity<ErrorResponse> handleBaseException(BaseException e) {
         return buildResponse(e.getStatus(), e.getMessage());
+    }
+
+    /** Нарушение unique-ограничения в БД (дубль телефона, повторная запись и т.п.) — это конфликт, а не 500 */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException e) {
+        return buildResponse(HttpStatus.CONFLICT, "Такая запись уже существует или нарушает ограничения данных");
     }
 
     @ExceptionHandler(AccessDeniedException.class)

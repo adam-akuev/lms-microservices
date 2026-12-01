@@ -1,6 +1,7 @@
 package com.lms.service;
 
 import com.lms.client.EnrollmentClient;
+import com.lms.common.exception.BaseException;
 import com.lms.common.exception.ResourceNotFoundException;
 import com.lms.dto.lesson.LessonRequest;
 import com.lms.dto.lesson.LessonResponse;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -36,6 +38,10 @@ class LessonServiceTest {
     @Mock private CourseRepository courseRepository;
     @Mock private EnrollmentClient enrollmentClient;
     @Mock private LessonMapper lessonMapper;
+    @Mock private CourseAccessService courseAccessService;
+
+    private static final Course COURSE = Course.builder().id(10L).teacherId(2L).build();
+    private static final BaseException FORBIDDEN = new BaseException("Вы можете изменять только свои курсы", HttpStatus.FORBIDDEN);
 
     @InjectMocks
     private LessonService lessonService;
@@ -142,6 +148,7 @@ class LessonServiceTest {
                 .id(lessonId)
                 .title("Урок 1")
                 .content("Содержание урока")
+                .course(COURSE)
                 .build();
 
         when(lessonRepository.findById(lessonId)).thenReturn(Optional.of(lesson));
@@ -159,6 +166,17 @@ class LessonServiceTest {
         assertEquals("Содержание урока", response.content());
 
         verify(lessonMapper).toResponse(lesson);
+        verify(courseAccessService).assertCanRead(10L);
+    }
+
+    @Test
+    void getById_Forbidden_WhenStudentNotEnrolled() {
+        Lesson lesson = Lesson.builder().id(100L).title("Урок 1").content("Секрет").course(COURSE).build();
+        when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
+        doThrow(FORBIDDEN).when(courseAccessService).assertCanRead(10L);
+
+        assertThrows(BaseException.class, () -> lessonService.getById(100L));
+        verifyNoInteractions(lessonMapper);
     }
 
     @Test
@@ -210,9 +228,19 @@ class LessonServiceTest {
         assertEquals("Новый урок", response.title());
         assertEquals("Контент", response.content());
 
+        verify(courseAccessService).requireManageable(courseId);
         verify(lessonMapper).toEntity(request);
         verify(lessonRepository).save(lessonEntity);
         verify(lessonMapper).toResponse(savedLesson);
+    }
+
+    @Test
+    void create_Forbidden_WhenCourseBelongsToAnotherTeacher() {
+        LessonRequest request = new LessonRequest("Чужой урок", "Контент", 10L);
+        when(courseAccessService.requireManageable(10L)).thenThrow(FORBIDDEN);
+
+        assertThrows(BaseException.class, () -> lessonService.create(request));
+        verify(lessonRepository, never()).save(any());
     }
 
     // --- Тесты для метода update ---
@@ -228,6 +256,7 @@ class LessonServiceTest {
                 .id(lessonId)
                 .title("Старый заголовок")
                 .content("Старый контент")
+                .course(COURSE)
                 .build();
 
         when(lessonRepository.findById(lessonId)).thenReturn(Optional.of(existingLesson));
@@ -280,7 +309,7 @@ class LessonServiceTest {
     void delete_Success() {
         // Arrange
         Long lessonId = 100L;
-        Lesson lesson = Lesson.builder().id(lessonId).title("Урок").build();
+        Lesson lesson = Lesson.builder().id(lessonId).title("Урок").course(COURSE).build();
 
         when(lessonRepository.findById(lessonId)).thenReturn(Optional.of(lesson));
 
@@ -288,7 +317,18 @@ class LessonServiceTest {
         lessonService.delete(lessonId);
 
         // Assert
+        verify(courseAccessService).requireManageable(10L);
         verify(lessonRepository).delete(lesson);
+    }
+
+    @Test
+    void delete_Forbidden_WhenCourseBelongsToAnotherTeacher() {
+        Lesson lesson = Lesson.builder().id(100L).title("Урок").course(COURSE).build();
+        when(lessonRepository.findById(100L)).thenReturn(Optional.of(lesson));
+        when(courseAccessService.requireManageable(10L)).thenThrow(FORBIDDEN);
+
+        assertThrows(BaseException.class, () -> lessonService.delete(100L));
+        verify(lessonRepository, never()).delete(any());
     }
 
     @Test

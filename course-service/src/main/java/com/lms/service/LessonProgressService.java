@@ -22,6 +22,7 @@ public class LessonProgressService {
     private final LessonProgressRepository lessonProgressRepository;
     private final LessonRepository lessonRepository;
     private final LessonProgressMapper courseProgressMapper;
+    private final CourseAccessService courseAccessService;
 
     @Transactional
     public int completeLesson(Long studentId, Long lessonId) {
@@ -29,6 +30,8 @@ public class LessonProgressService {
                 .orElseThrow(() -> new ResourceNotFoundException("Урок с id " + lessonId + " не найден!"));
 
         Long courseId = lesson.getCourse().getId();
+        // Отмечать уроки (а значит, открывать итоговый тест) можно только на своих курсах
+        courseAccessService.assertEnrolled(studentId, courseId);
 
         LessonProgress progress = lessonProgressRepository.findByStudentIdAndLessonId(studentId, lessonId)
                 .orElseGet(() -> {

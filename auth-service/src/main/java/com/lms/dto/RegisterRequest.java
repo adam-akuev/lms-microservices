@@ -45,8 +45,8 @@ public record RegisterRequest(
         String phoneNumber,
 
         @Schema(
-                description = "Роль пользователя в системе (STUDENT / TEACHER)",
-                example = "STUDENT"
+                description = "Роль пользователя в системе (ROLE_STUDENT / ROLE_TEACHER). ROLE_ADMIN через регистрацию недоступна",
+                example = "ROLE_STUDENT"
         )
         @NotNull(message = "Нужно выбрать роль (Студент/Учитель)")
         Role role

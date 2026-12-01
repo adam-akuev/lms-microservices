@@ -1,5 +1,6 @@
 package com.lms.service;
 
+import com.lms.common.exception.BaseException;
 import com.lms.common.exception.ResourceNotFoundException;
 import com.lms.dto.review.ReviewRequestDto;
 import com.lms.dto.review.ReviewResponseDto;
@@ -136,7 +137,7 @@ class ReviewServiceTest {
     }
 
     @Test
-    void addReview_AlreadyExists_ShouldThrowIllegalArgumentException() {
+    void addReview_AlreadyExists_ShouldThrowConflict() {
         // Given
         Long studentId = 42L;
         Long courseId = 1L;
@@ -144,11 +145,12 @@ class ReviewServiceTest {
         when(reviewRepository.findByStudentIdAndCourseId(studentId, courseId)).thenReturn(Optional.of(sampleReview));
 
         // When & Then
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () ->
+        BaseException exception = assertThrows(BaseException.class, () ->
                 reviewService.addReview(studentId, courseId, reviewRequestDto)
         );
 
         assertEquals("Вы уже оставили отзыв к этому курсу", exception.getMessage());
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, exception.getStatus());
 
         verifyNoInteractions(reviewMapper);
         verify(reviewRepository, never()).save(any(Review.class));

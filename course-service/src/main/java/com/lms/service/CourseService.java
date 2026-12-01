@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 public class CourseService {
 
     private final CourseRepository courseRepository;
+    private final CourseAccessService courseAccessService;
     private final RabbitTemplate rabbitTemplate;
     private final CategoryRepository categoryRepository;
     private final TeacherClient teacherClient;
@@ -145,10 +146,11 @@ public class CourseService {
 
     @Transactional
     public CourseResponse update(Long id, CourseRequest request) {
-        Course course = courseRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Курс не найден!"));
+        Course course = courseAccessService.requireManageable(id);
 
-        if (!course.getTeacherId().equals(request.teacherId())) {
+        // Сменить преподавателя курса может только администратор; поле teacherId от преподавателя игнорируется
+        boolean isAdmin = CourseAccessService.hasRole("ROLE_ADMIN");
+        if (isAdmin && request.teacherId() != null && !request.teacherId().equals(course.getTeacherId())) {
             boolean teacherExists = teacherClient.existsById(request.teacherId());
             if (!teacherExists) {
                 throw new ResourceNotFoundException("Преподаватель с id " + request.teacherId() + " не найден!");

@@ -11,6 +11,8 @@ import java.util.List;
 @Mapper(componentModel = "spring")
 public interface LessonProgressMapper {
 
+    // Без явного маппинга MapStruct молча оставлял completedLessonIds = null
+    @Mapping(target = "completedLessonIds", source = "completedProgress")
     @Mapping(target = "lastCompletedLessonId", expression = "java(findLastCompletedId(completedProgress))")
     LessonProgressResponse toResponse(Integer progressPercent, List<LessonProgress> completedProgress);
 

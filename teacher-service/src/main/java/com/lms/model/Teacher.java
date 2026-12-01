@@ -32,5 +32,7 @@ public class Teacher {
     private String qualification;
     private Integer experienceYears;
 
+    // Без @Builder.Default профили из createProfileFromEvent (через builder) создавались с active = false
+    @Builder.Default
     private boolean active = true;
 }
